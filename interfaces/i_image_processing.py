@@ -93,15 +93,3 @@ class IImageProcessing(ABC):
         """
         pass
 
-    @abstractmethod
-    def circle_detection(self, image: np.ndarray) -> np.ndarray:
-        """
-        Выполняет обнаружение окружностей на изображении.
-
-        Args:
-            image (np.ndarray): Входное изображение.
-
-        Returns:
-            np.ndarray: Изображение с выделенными окружностями.
-        """
-        pass

@@ -50,11 +50,46 @@ class ImageProcessing(interfaces.IImageProcessing):
         Returns:
             np.ndarray: Изображение после применения свёртки.
         """
-        return cv2.filter2D(image, -1, kernel)
+        kernel_height,kernel_width = kernel.shape
 
+        padding_height = kernel_height // 2
+        padding_width = kernel_width // 2
+
+        if len(image.shape) == 3:
+            height,width,canals = image.shape
+
+            padded_image = np.pad(image, (
+                (padding_height,padding_height),
+                (padding_width,padding_width),
+                (0,0)),
+                mode = 'constant')
+
+            new_image = np.zeros((height,width, canals))
+
+            for i in range(height):
+                for j in range(width):
+                    for canal in range(canals):
+                        new_image[i][j][canal] = np.sum(kernel*padded_image[i:i+kernel_height,
+                                                               j:j+kernel_width,
+                                                               canal])
+        else:
+            height,width = image.shape
+            padded_image = np.pad(image,
+                                  ((padding_height,padding_height),
+                                   (padding_width,padding_width)),
+                                  mode = 'constant')
+
+            new_image = np.zeros((height,width))
+            for i in range(height):
+                for j in range(width):
+                    new_image[i][j] = np.sum(kernel*padded_image[i:i+kernel_height,
+                                                    j:j+kernel_width])
+
+        return new_image
     def _rgb_to_grayscale(self, image: np.ndarray) -> np.ndarray:
         """
         Преобразует RGB-изображение в оттенки серого.
+
 
         Использует функцию cv2.cvtColor для преобразования цветного изображения
         в чёрно-белое.
@@ -65,7 +100,8 @@ class ImageProcessing(interfaces.IImageProcessing):
         Returns:
             np.ndarray: Одноканальное изображение в оттенках серого.
         """
-        return cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+        BW_image = image[:,:,0].copy()
+        return BW_image
 
     def _gamma_correction(self, image: np.ndarray, gamma: float) -> np.ndarray:
         """
@@ -80,10 +116,8 @@ class ImageProcessing(interfaces.IImageProcessing):
         Returns:
             np.ndarray: Изображение после гамма-коррекции.
         """
-        inv_gamma = 1.0 / gamma
-        table = np.array([(i / 255.0) ** inv_gamma * 255
-                          for i in range(256)]).astype("uint8")
-        return cv2.LUT(image, table)
+        image = 255 * (image/255)**(gamma)
+        return image.astype(np.uint8)
 
     def edge_detection(self, image: np.ndarray) -> np.ndarray:
         """
@@ -99,41 +133,69 @@ class ImageProcessing(interfaces.IImageProcessing):
             np.ndarray: Одноканальное изображение с выделенными границами.
         """
         gray = self._rgb_to_grayscale(image)
-        edges = cv2.Canny(gray, 100, 200)
-        return edges
+        sobel_x = np.array([[-1,0,1],[-2,0,2],[-1,0,1]])
+        sobel_y = np.array([[-1,-2,-1],[0,0,0],[1,2,1]])
 
-    def corner_detection(self, image: np.ndarray) -> np.ndarray:
+        grad_x = self._convolution(gray,sobel_x)
+        grad_y = self._convolution(gray,sobel_y)
+
+        result_grad = np.sqrt(grad_x.astype(np.float32)**2 + grad_y.astype(np.float32)**2)
+        return result_grad.astype(np.uint8)
+
+    def corner_detection(self, image: np.ndarray) :
         """
-        Выполняет обнаружение углов на изображении.
-
-        Использует алгоритм Харриса (cv2.cornerHarris) для поиска углов.
-        Углы выделяются красным цветом на копии исходного изображения.
+        Выполняет обнаружение углов на изображении с помощью детектора Харриса.
+        Векторная реализация для повышения производительности.
 
         Args:
             image (np.ndarray): Входное изображение (RGB).
 
         Returns:
-            np.ndarray: Изображение с выделенными углами (красные точки).
+            np.ndarray: Изображение с выделенными углами (красные точки на исходном изображении).
         """
+        # Преобразуем изображение в оттенки серого
         gray = self._rgb_to_grayscale(image)
-        gray = np.float32(gray)
-        dst = cv2.cornerHarris(gray, 2, 3, 0.04)
-        dst = cv2.dilate(dst, None)
-        result = image.copy()
-        result[dst > 0.01 * dst.max()] = [255, 0, 0]
-        return result
+        gray = gray.astype(np.float32)
 
-    def circle_detection(self, image: np.ndarray) -> np.ndarray:
-        """
-        Выполняет обнаружение окружностей на изображении.
+        # Вычисляем градиенты
+        sobel_x = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]])
+        sobel_y = np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]])
 
-        Использует преобразование Хафа (cv2.HoughCircles) для поиска окружностей.
-        Найденные окружности выделяются зелёным цветом, центры — красным.
+        Ix = self._convolution(gray, sobel_x)
+        Iy = self._convolution(gray, sobel_y)
 
-        Args:
-            image (np.ndarray): Входное изображение (RGB).
+        # Вычисляем компоненты матрицы M
+        Ix2 = Ix * Ix
+        Iy2 = Iy * Iy
+        Ixy = Ix * Iy
 
-        Returns:
-            np.ndarray: Изображение с выделенными окружностями.
-        """
-        raise NotImplementedError("Метод обнаружения окружностей пока не реализован.")
+        # Гауссово размытие
+        gaussian_kernel = np.array([[1, 2, 1],
+                                    [2, 4, 2],
+                                    [1, 2, 1]]) / 16.0
+
+        Ix2_smooth = self._convolution(Ix2, gaussian_kernel)
+        Iy2_smooth = self._convolution(Iy2, gaussian_kernel)
+        Ixy_smooth = self._convolution(Ixy, gaussian_kernel)
+
+        k = 0.04
+
+        det_M = Ix2_smooth * Iy2_smooth - Ixy_smooth * Ixy_smooth
+        trace_M = Ix2_smooth + Iy2_smooth
+        R = det_M - k * (trace_M ** 2)
+
+        # Пороговая обработка
+        threshold = 0.01 * R.max()
+        corners = R > threshold
+
+        # Создаем результат
+        result_image = image.copy()
+
+        # Находим координаты углов
+        y_coords, x_coords = np.where(corners)
+
+        # Рисуем красные точки в местах углов
+        for y, x in zip(y_coords, x_coords):
+            cv2.circle(result_image, (x, y), 3, (0, 0, 255), -1)
+
+        return result_image

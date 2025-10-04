@@ -68,8 +68,7 @@ def main() -> None:
         result = processor.edge_detection(image)
     elif args.method == "corners":
         result = processor.corner_detection(image)
-    elif args.method == "circles":
-        result = processor.circle_detection(image)
+
     else:
         print("Ошибка: неизвестный метод")
         return
@@ -84,7 +83,24 @@ def main() -> None:
     # Сохранение результата
     cv2.imwrite(output_path, result)
     print(f"Результат сохранён в {output_path}")
+import numpy as np
+import cv2
+def tests():
+    processor = ImageProcessing()
+    image_path = "test_images/NotreDame.jpg"
+    image_output = "test_images/NotreDame_test.jpg"
+    image_output2 = "test_images/chessboard_test2.jpg"
 
+    image = cv2.imread(image_path)
+
+    kernel = np.ones((5, 5), np.float32) / 25
+
+    # result = processor._convolution(processor._rgb_to_grayscale(image),kernel)
+    # result2 = cv2.filter2D(processor._rgb_to_grayscale(image), -1, kernel)
+    # cv2.imwrite(image_output,result)
+    # cv2.imwrite(image_output2,result2)
+    result = processor.edge_detection(image)
+    cv2.imwrite(image_output,result)
 
 if __name__ == "__main__":
-    main()
+    tests()
