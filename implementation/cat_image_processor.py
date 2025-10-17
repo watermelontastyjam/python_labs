@@ -2,7 +2,8 @@ import functools
 import os
 import time
 import urllib.request
-from implementation import CatImage
+from implementation.cat_image import CatImage
+
 import requests
 from PIL import Image
 
@@ -28,7 +29,7 @@ def timer(func):
 class CatImageProcessor:
     def __init__(self):
         self.__api = API_KEY
-        self._limit = 2
+        self._limit = 3
         self.list_of_cat_images = []
 
     @timer
@@ -46,7 +47,7 @@ class CatImageProcessor:
             cat_name = breed_info[i]['breeds'][0]['name']
             output_url = self._save_image(i, name=cat_name, url=breed_info[i]['url'])
 
-            self.list_of_cat_images.append(CatImage.CatImage(cat_name,output_url))
+            self.list_of_cat_images.append(CatImage(cat_name,output_url))
 
     @timer
     def download_image(self):
@@ -58,6 +59,26 @@ class CatImageProcessor:
         self._process_request(get_request)
 
     @timer
-    def process_image(self):
+    def detect_edges(self):
         for i in range(len(self.list_of_cat_images)):
-            self.list_of_cat_images[i]._convolution()
+            self.list_of_cat_images[i].edge_detection()
+
+    @timer
+    def blur_images(self):
+        for i in range(len(self.list_of_cat_images)):
+            self.list_of_cat_images[i].convolution()
+    @timer
+    def add_images(self):
+        new_image = self.list_of_cat_images[0] + self.list_of_cat_images[1]
+        new_image = new_image + self.list_of_cat_images[2]
+
+    @timer
+    def sub_images(self):
+        new_image = self.list_of_cat_images[0] - self.list_of_cat_images[1]
+        new_image = new_image - self.list_of_cat_images[2]
+
+    @timer
+    def to_sting(self):
+        for i in range(len(self.list_of_cat_images)):
+            print(f'{self.list_of_cat_images[i]} ')
+
